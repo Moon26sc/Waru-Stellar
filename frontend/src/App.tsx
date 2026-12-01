@@ -1,122 +1,184 @@
-import { useState } from 'react'
-import heroImg from './assets/hero.png'
-import reactLogo from './assets/react.svg'
-import viteLogo from './assets/vite.svg'
-import './App.css'
+import { useEffect, useState, useCallback } from "react";
+import { AccessPortal } from "./components/AccessPortal";
+import { Navbar } from "./components/Navbar";
+import { FarmerView } from "./components/FarmerView";
+import { SponsorView } from "./components/SponsorView";
+import { api } from "./services/api";
+import { connectFreighterWallet } from "./services/freighter";
+import type {
+  Milestone,
+  Plot,
+  TelemetryReading,
+  UserSession,
+  VaultStats,
+} from "./types/waru";
 
-function App() {
-  const [count, setCount] = useState(0)
+const DEFAULT_CONTRACT_ID =
+  import.meta.env.VITE_CONTRACT_ID ||
+  "CBUISZFACCGUNSN4GOJ42OE6TUDVURWSXJT4AY7GZGBO5D35SBET3XRP";
+
+const SESSION_KEY = "waru_active_session";
+
+export default function App() {
+  const [session, setSession] = useState<UserSession | null>(() => {
+    const saved = sessionStorage.getItem(SESSION_KEY);
+    return saved ? (JSON.parse(saved) as UserSession) : null;
+  });
+
+  const [plots, setPlots] = useState<Plot[]>([]);
+  const [readings, setReadings] = useState<TelemetryReading[]>([]);
+  const [milestones, setMilestones] = useState<Milestone[]>([]);
+  const [stats, setStats] = useState<VaultStats | null>(null);
+  const [walletAddress, setWalletAddress] = useState<string | null>(null);
+  const [bannerError, setBannerError] = useState<string | null>(null);
+
+  const loadPlots = useCallback(async () => {
+    try {
+      const plotsData = await api.getPlots();
+      setPlots(plotsData);
+    } catch {
+      // Se reintenta al iniciar sesión si el backend aún está levantando
+    }
+  }, []);
+
+  const loadRoleData = useCallback(async (activeSession: UserSession) => {
+    try {
+      if (activeSession.role === "farmer") {
+        const [readingsRes, milestonesData] = await Promise.all([
+          api.getPlotReadings(activeSession.plotCode),
+          api.getMilestones(),
+        ]);
+        setReadings(readingsRes.readings);
+        setMilestones(
+          milestonesData.filter((m) => m.plot_code === activeSession.plotCode)
+        );
+      } else {
+        const [statsData, milestonesData] = await Promise.all([
+          api.getVaultStats(),
+          api.getMilestones(),
+        ]);
+        setStats(statsData);
+        setMilestones(milestonesData);
+      }
+      setBannerError(null);
+    } catch (err) {
+      setBannerError(
+        `No se pudo conectar con el backend (${(err as Error).message}). Verifica que corra en localhost:4000.`
+      );
+    }
+  }, []);
+
+  useEffect(() => {
+    loadPlots();
+  }, [loadPlots]);
+
+  useEffect(() => {
+    if (session) {
+      loadRoleData(session);
+    }
+  }, [session, loadRoleData]);
+
+  const handleSelectSession = (nextSession: UserSession) => {
+    sessionStorage.setItem(SESSION_KEY, JSON.stringify(nextSession));
+    setSession(nextSession);
+    setBannerError(null);
+  };
+
+  const handleLogout = () => {
+    sessionStorage.removeItem(SESSION_KEY);
+    setSession(null);
+    setBannerError(null);
+  };
+
+  const handleConnectWallet = async () => {
+    try {
+      const address = await connectFreighterWallet();
+      setWalletAddress(address);
+      setBannerError(null);
+    } catch (err) {
+      setBannerError((err as Error).message);
+    }
+  };
+
+  const handleValidateAndPayout = async (params: {
+    plotCode: string;
+    moisturePct: number;
+    litersApplied: number;
+    temperatureC: number;
+    farmerWallet?: string;
+  }) => {
+    const res = await api.validateAndPayout(params);
+    if (session) {
+      await loadRoleData(session);
+    }
+    return res;
+  };
+
+  if (!session) {
+    return (
+      <AccessPortal plots={plots} onSelectSession={handleSelectSession} />
+    );
+  }
+
+  const farmerPlot =
+    session.role === "farmer"
+      ? plots.find((p) => p.code === session.plotCode) || plots[0] || null
+      : null;
 
   return (
-    <>
-      <section id="center">
-        <div className="hero">
-          <img src={heroImg} className="base" width="170" height="179" alt="" />
-          <img src={reactLogo} className="framework" alt="React logo" />
-          <img src={viteLogo} className="vite" alt="Vite logo" />
-        </div>
-        <div>
-          <h1>Get started</h1>
-          <p>
-            Edit <code>src/App.tsx</code> and save to test <code>HMR</code>
-          </p>
-        </div>
-        <button
-          type="button"
-          className="counter"
-          onClick={() => setCount((count) => count + 1)}
+    <div className="min-h-screen flex flex-col bg-[#F7F8F6]">
+      <Navbar
+        session={session}
+        onLogout={handleLogout}
+        walletAddress={walletAddress}
+        onConnectWallet={handleConnectWallet}
+        contractId={stats?.contractId || DEFAULT_CONTRACT_ID}
+      />
+
+      <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-8 space-y-6">
+        {bannerError && (
+          <div className="p-3.5 rounded-xl bg-[#FEF3C7] border border-[#D97706]/30 text-xs text-[#92400E] flex items-center justify-between gap-3">
+            <span>{bannerError}</span>
+            <button
+              onClick={() => setBannerError(null)}
+              className="font-semibold underline cursor-pointer"
+            >
+              Cerrar
+            </button>
+          </div>
+        )}
+
+        {session.role === "farmer" ? (
+          <FarmerView
+            plot={farmerPlot}
+            readings={readings}
+            milestones={milestones}
+            walletAddress={walletAddress}
+            onValidateAndPayout={handleValidateAndPayout}
+          />
+        ) : (
+          <SponsorView
+            stats={stats}
+            milestones={milestones}
+            walletAddress={walletAddress}
+            onConnectWallet={handleConnectWallet}
+            onRefreshData={() => loadRoleData(session)}
+          />
+        )}
+      </main>
+
+      <footer className="border-t border-[#E2E8E4] bg-white py-4 text-center text-xs text-[#526661]">
+        Waru · Stellar Codember Perú 2026 · Contrato en Testnet:{" "}
+        <a
+          href={`https://stellar.expert/explorer/testnet/contract/${stats?.contractId || DEFAULT_CONTRACT_ID}`}
+          target="_blank"
+          rel="noreferrer"
+          className="font-mono text-[#14919B] hover:underline"
         >
-          Count is {count}
-        </button>
-      </section>
-
-      <div className="ticks"></div>
-
-      <section id="next-steps">
-        <div id="docs">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#documentation-icon"></use>
-          </svg>
-          <h2>Documentation</h2>
-          <p>Your questions, answered</p>
-          <ul>
-            <li>
-              <a href="https://vite.dev/" target="_blank">
-                <img className="logo" src={viteLogo} alt="" />
-                Explore Vite
-              </a>
-            </li>
-            <li>
-              <a href="https://react.dev/" target="_blank">
-                <img className="button-icon" src={reactLogo} alt="" />
-                Learn more
-              </a>
-            </li>
-          </ul>
-        </div>
-        <div id="social">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#social-icon"></use>
-          </svg>
-          <h2>Connect with us</h2>
-          <p>Join the Vite community</p>
-          <ul>
-            <li>
-              <a href="https://github.com/vitejs/vite" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#github-icon"></use>
-                </svg>
-                GitHub
-              </a>
-            </li>
-            <li>
-              <a href="https://chat.vite.dev/" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#discord-icon"></use>
-                </svg>
-                Discord
-              </a>
-            </li>
-            <li>
-              <a href="https://x.com/vite_js" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#x-icon"></use>
-                </svg>
-                X.com
-              </a>
-            </li>
-            <li>
-              <a href="https://bsky.app/profile/vite.dev" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#bluesky-icon"></use>
-                </svg>
-                Bluesky
-              </a>
-            </li>
-          </ul>
-        </div>
-      </section>
-
-      <div className="ticks"></div>
-      <section id="spacer"></section>
-    </>
-  )
-}
-
-export default App
+          {(stats?.contractId || DEFAULT_CONTRACT_ID).slice(0, 10)}...
+          {(stats?.contractId || DEFAULT_CONTRACT_ID).slice(-6)}
+        </a>
+      </footer>
+    </div>
+  );
+}  
