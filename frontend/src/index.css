@@ -3,11 +3,17 @@
 @layer base {
   body {
     font-family: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
-    background-color: #F7F8F6;
-    color: #0F1F1C;
+    background-color: #FAF9F5;
+    color: #162321;
+    -webkit-font-smoothing: antialiased;
   }
 
   .font-mono {
     font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
   }
 }

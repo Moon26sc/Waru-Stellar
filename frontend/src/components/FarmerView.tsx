@@ -1,25 +1,15 @@
-import { useState } from "react";
+import { useState, useRef } from "react";
 import {
-  Droplets,
-  Coins,
-  Gauge,
-  CheckCircle2,
+  Check,
   AlertTriangle,
+  ChevronDown,
+  ChevronUp,
   ExternalLink,
-  Sparkles,
+  SlidersHorizontal,
+  X,
+  Droplets,
   Loader2,
-  MapPin,
 } from "lucide-react";
-import {
-  ResponsiveContainer,
-  AreaChart,
-  Area,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  ReferenceArea,
-} from "recharts";
 import type {
   Milestone,
   Plot,
@@ -41,6 +31,14 @@ interface FarmerViewProps {
   }) => Promise<ValidationResponse>;
 }
 
+const PEN_PER_XLM_REF = 0.46; // Referencia visual orientativa para campo
+
+const PROCESS_STEPS = [
+  "Revisando lectura de humedad y ahorro de agua",
+  "Sellando evidencia hídrica en la red Stellar",
+  "Acreditando bono en tu billetera",
+];
+
 export function FarmerView({
   plot,
   readings,
@@ -51,490 +49,436 @@ export function FarmerView({
   const [moisturePct, setMoisturePct] = useState(56);
   const [litersApplied, setLitersApplied] = useState(2750);
   const [temperatureC, setTemperatureC] = useState(27.2);
-  const [payToConnectedWallet, setPayToConnectedWallet] = useState(false);
+  const [simDrawerOpen, setSimDrawerOpen] = useState(false);
+
   const [submitting, setSubmitting] = useState(false);
+  const [activeStep, setActiveStep] = useState(0);
   const [lastResult, setLastResult] = useState<ValidationResponse | null>(null);
+  const [showTechDetails, setShowTechDetails] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const timersRef = useRef<number[]>([]);
 
   if (!plot) {
     return (
-      <div className="p-8 text-center text-[#526661]">
-        Cargando datos de tu parcela...
+      <div className="max-w-xl mx-auto py-16 text-center text-sm text-[#5B6B68]">
+        Cargando tu parcela...
       </div>
     );
   }
 
-  // Solo hitos pertenecientes a esta parcela
   const myMilestones = milestones.filter((m) => m.plot_code === plot.code);
-  const myPaidMilestones = myMilestones.filter((m) => m.status === "PAID");
-
-  const totalSavedPlot = myPaidMilestones.reduce(
-    (acc, m) => acc + m.liters_saved,
-    0
-  );
-  const totalEarnedPlot = myPaidMilestones.reduce(
-    (acc, m) => acc + m.payout_amount,
-    0
-  );
+  const myPaid = myMilestones.filter((m) => m.status === "PAID");
+  const totalSaved = myPaid.reduce((acc, m) => acc + m.liters_saved, 0);
+  const totalEarnedXlm = myPaid.reduce((acc, m) => acc + m.payout_amount, 0);
 
   const previewSaved = Math.max(0, plot.baseline_liters - litersApplied);
-  const previewOptimal =
-    moisturePct >= plot.optimal_min_moisture &&
-    moisturePct <= plot.optimal_max_moisture;
-  const previewPayout =
-    previewOptimal && previewSaved > 0
-      ? Math.min(previewSaved * 0.004, 15)
-      : 0;
+  const isDry = moisturePct < plot.optimal_min_moisture;
+  const isOverwater = moisturePct > plot.optimal_max_moisture;
+  const isOptimal = !isDry && !isOverwater;
+  const previewXlm =
+    isOptimal && previewSaved > 0 ? Math.min(previewSaved * 0.004, 15) : 0;
 
-  const chartData =
-    readings.length > 0
-      ? readings.map((r, i) => ({
-          label: `C${i + 1}`,
-          humedad: r.moisture_pct,
-          litros: r.liters_applied,
-        }))
-      : [
-          { label: "Base 1", humedad: 51, litros: 3100 },
-          { label: "Base 2", humedad: 55, litros: 2900 },
-          { label: "Actual", humedad: moisturePct, litros: litersApplied },
-        ];
+  // Posiciones porcentuales para el medidor horizontal (escala 20% a 90%)
+  const toGaugePct = (val: number) =>
+    Math.max(0, Math.min(100, ((val - 20) / 70) * 100));
+  const optimalLeft = toGaugePct(plot.optimal_min_moisture);
+  const optimalWidth =
+    toGaugePct(plot.optimal_max_moisture) - optimalLeft;
+  const markerLeft = toGaugePct(moisturePct);
 
-  const handlePresetOptimal = () => {
-    setMoisturePct(56);
-    setLitersApplied(Math.round(plot.baseline_liters * 0.68));
-    setTemperatureC(26.8);
-    setErrorMsg(null);
-  };
+  const statusHeadline = isOptimal
+    ? "Tu suelo está en el punto ideal"
+    : isOverwater
+      ? "Alerta: exceso de agua detectado"
+      : "Suelo seco: requiere riego moderado";
 
-  const handlePresetOverwater = () => {
-    setMoisturePct(78);
-    setLitersApplied(plot.baseline_liters + 350);
-    setTemperatureC(25.4);
-    setErrorMsg(null);
+  const statusSubcopy = isOptimal
+    ? `Ahorraste ${previewSaved.toLocaleString("es-PE")} litros frente al riego habitual. Ya puedes cobrar tu bono.`
+    : isOverwater
+      ? "La humedad superó el límite recomendado. Reduce el flujo en el próximo ciclo para habilitar tu bono."
+      : "La humedad está por debajo del rango saludable del cultivo.";
+
+  const clearStepTimers = () => {
+    timersRef.current.forEach((id) => window.clearTimeout(id));
+    timersRef.current = [];
   };
 
   const handleSubmit = async () => {
     setSubmitting(true);
     setErrorMsg(null);
+    setShowTechDetails(false);
+    setActiveStep(0);
+    clearStepTimers();
+
+    timersRef.current.push(
+      window.setTimeout(() => setActiveStep(1), 900),
+      window.setTimeout(() => setActiveStep(2), 2500)
+    );
+
     try {
       const res = await onValidateAndPayout({
         plotCode: plot.code,
         moisturePct,
         litersApplied,
         temperatureC,
-        farmerWallet:
-          payToConnectedWallet && walletAddress ? walletAddress : undefined,
+        farmerWallet: walletAddress || undefined,
       });
       setLastResult(res);
     } catch (err) {
       setErrorMsg((err as Error).message);
     } finally {
+      clearStepTimers();
       setSubmitting(false);
     }
   };
 
+  const applyOptimalPreset = () => {
+    setMoisturePct(56);
+    setLitersApplied(Math.round(plot.baseline_liters * 0.68));
+    setTemperatureC(26.8);
+    setErrorMsg(null);
+  };
+
+  const applyOverwaterPreset = () => {
+    setMoisturePct(78);
+    setLitersApplied(plot.baseline_liters + 350);
+    setTemperatureC(25.4);
+    setErrorMsg(null);
+  };
+
   return (
-    <div className="space-y-6">
-      {/* Encabezado privado de la parcela */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-[#0F1F1C]">
-            Hola, {plot.farmer_name}
-          </h1>
-          <p className="text-sm text-[#526661] mt-0.5">
-            Gestiona el riego eficiente de tu parcela y recibe tus recompensas
-            en tiempo real.
-          </p>
-        </div>
-
-        <div className="inline-flex items-center gap-2 bg-white border border-[#E2E8E4] rounded-xl px-3.5 py-2 text-xs">
-          <MapPin className="w-4 h-4 text-[#0D5C63]" />
-          <span className="font-mono font-semibold text-[#0F1F1C]">
-            {plot.code}
-          </span>
-          <span className="text-[#526661]">· {plot.crop_type}</span>
-        </div>
-      </div>
-
-      {/* Franja de 3 KPIs propios */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <div className="bg-white rounded-2xl p-5 border border-[#E2E8E4]">
-          <div className="flex items-center justify-between text-[#526661] text-xs font-medium">
-            <span>Humedad de tu suelo</span>
-            <Gauge className="w-4 h-4 text-[#14919B]" />
+    <div className="max-w-xl mx-auto space-y-6 pb-20">
+      {/* Cabecera de saludo y balance tipo billetera */}
+      <section className="space-y-4">
+        <div className="flex items-baseline justify-between">
+          <div>
+            <p className="text-xs text-[#5B6B68]">
+              {plot.code} · {plot.crop_type}
+            </p>
+            <h1 className="text-2xl font-semibold tracking-tight text-[#162321]">
+              Hola, {plot.farmer_name.split(" ")[0]}
+            </h1>
           </div>
-          <div className="mt-2 flex items-baseline gap-2">
-            <span className="font-mono text-3xl font-semibold text-[#0F1F1C]">
-              {moisturePct}%
+          <span className="text-xs text-[#5B6B68] font-mono">
+            {temperatureC.toFixed(1)} °C
+          </span>
+        </div>
+
+        {/* Tarjeta protagonista de saldo acumulado */}
+        <div className="bg-[#0B4F55] text-white rounded-lg p-6 space-y-4">
+          <div className="flex items-start justify-between gap-4">
+            <div>
+              <p className="text-xs text-white/75">Tus bonos acumulados</p>
+              <div className="mt-1 flex items-baseline gap-2.5">
+                <span className="font-mono text-3xl font-semibold tracking-tight">
+                  {totalEarnedXlm.toFixed(2)} XLM
+                </span>
+                <span className="text-xs text-white/75 font-mono">
+                  ≈ S/ {(totalEarnedXlm * PEN_PER_XLM_REF).toFixed(2)}
+                </span>
+              </div>
+            </div>
+            <div className="text-right">
+              <p className="text-xs text-white/75">Agua ahorrada</p>
+              <p className="mt-1 font-mono text-lg font-medium">
+                {totalSaved.toLocaleString("es-PE")} L
+              </p>
+            </div>
+          </div>
+
+          <div className="pt-3 border-t border-white/15 flex items-center justify-between text-xs text-white/80">
+            <span>Sin comisiones de cobro</span>
+            <span className="font-mono">
+              {myPaid.length}{" "}
+              {myPaid.length === 1 ? "ciclo pagado" : "ciclos pagados"}
             </span>
+          </div>
+        </div>
+      </section>
+
+      {/* Estado actual del suelo: medidor horizontal claro bajo sol */}
+      <section className="bg-white border border-[#E3DFD3] rounded-lg p-6 space-y-5">
+        <div className="flex items-start justify-between gap-3">
+          <div className="space-y-1">
             <span
-              className={`text-xs font-medium px-2 py-0.5 rounded-full ${
-                previewOptimal
-                  ? "bg-[#ECFDF5] text-[#10B981]"
-                  : "bg-[#FEF3C7] text-[#D97706]"
+              className={`inline-block text-[11px] font-medium uppercase tracking-[0.08em] ${
+                isOptimal ? "text-[#157A5E]" : "text-[#B85D3B]"
               }`}
             >
-              {previewOptimal ? "Rango óptimo" : "Fuera de rango"}
+              Lectura actual del sensor
             </span>
+            <h2 className="text-lg font-semibold text-[#162321]">
+              {statusHeadline}
+            </h2>
           </div>
-          <p className="text-xs text-[#526661] mt-2">
-            Objetivo {plot.crop_type}:{" "}
-            <span className="font-mono">
-              {plot.optimal_min_moisture}%–{plot.optimal_max_moisture}%
+          <div className="text-right shrink-0">
+            <span
+              className={`font-mono text-3xl font-semibold ${
+                isOptimal ? "text-[#157A5E]" : "text-[#B85D3B]"
+              }`}
+            >
+              {moisturePct}%
             </span>
+            <p className="text-[11px] text-[#5B6B68]">humedad</p>
+          </div>
+        </div>
+
+        {/* Barra de rango Seco · Óptimo · Exceso */}
+        <div className="space-y-2">
+          <div className="relative h-3 rounded-full bg-[#EFECE3] overflow-hidden">
+            <div
+              className="absolute top-0 bottom-0 bg-[#157A5E]/25 border-x border-[#157A5E]/50"
+              style={{
+                left: `${optimalLeft}%`,
+                width: `${optimalWidth}%`,
+              }}
+            />
+            <div
+              className={`absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-3.5 h-3.5 rounded-full border-2 border-white shadow-sm ${
+                isOptimal ? "bg-[#157A5E]" : "bg-[#B85D3B]"
+              }`}
+              style={{ left: `${markerLeft}%` }}
+            />
+          </div>
+          <div className="flex justify-between text-[11px] text-[#5B6B68]">
+            <span>Seco (&lt;{plot.optimal_min_moisture}%)</span>
+            <span className="font-medium text-[#157A5E]">
+              Óptimo ({plot.optimal_min_moisture}%–{plot.optimal_max_moisture}%)
+            </span>
+            <span>Exceso (&gt;{plot.optimal_max_moisture}%)</span>
+          </div>
+        </div>
+
+        <p className="text-sm text-[#5B6B68] leading-relaxed">{statusSubcopy}</p>
+
+        {/* Resumen limpio del ciclo actual */}
+        <div className="grid grid-cols-2 gap-4 py-3.5 border-y border-[#ECE8DD] text-sm">
+          <div>
+            <p className="text-xs text-[#5B6B68]">Riego de hoy</p>
+            <p className="font-mono font-semibold text-[#162321] mt-0.5">
+              {litersApplied.toLocaleString("es-PE")} L{" "}
+              <span className="text-xs font-normal text-[#5B6B68]">
+                / {plot.baseline_liters.toLocaleString("es-PE")} L base
+              </span>
+            </p>
+          </div>
+          <div className="text-right">
+            <p className="text-xs text-[#5B6B68]">Bono de este ciclo</p>
+            <p
+              className={`font-mono font-semibold mt-0.5 ${
+                previewXlm > 0 ? "text-[#157A5E]" : "text-[#5B6B68]"
+              }`}
+            >
+              {previewXlm > 0
+                ? `+${previewXlm.toFixed(2)} XLM (~S/ ${(previewXlm * PEN_PER_XLM_REF).toFixed(2)})`
+                : "No aplica"}
+            </p>
+          </div>
+        </div>
+
+        {/* Botón principal o secuencia de confianza de 3 pasos */}
+        {submitting ? (
+          <div className="rounded-md bg-[#FAF9F5] border border-[#E3DFD3] p-4 space-y-3">
+            <p className="text-xs font-medium text-[#0B4F55]">
+              Procesando tu ciclo en tiempo real...
+            </p>
+            <ol className="space-y-2.5">
+              {PROCESS_STEPS.map((label, idx) => {
+                const done = idx < activeStep;
+                const current = idx === activeStep;
+                return (
+                  <li
+                    key={label}
+                    className={`flex items-center gap-2.5 text-xs ${
+                      done
+                        ? "text-[#157A5E]"
+                        : current
+                          ? "text-[#162321] font-medium"
+                          : "text-[#9AA5A2]"
+                    }`}
+                  >
+                    <span className="w-4 h-4 flex items-center justify-center shrink-0">
+                      {done ? (
+                        <Check className="w-3.5 h-3.5" />
+                      ) : current ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin text-[#0B4F55]" />
+                      ) : (
+                        <span className="w-1.5 h-1.5 rounded-full bg-[#D4CFC0]" />
+                      )}
+                    </span>
+                    <span>{label}</span>
+                  </li>
+                );
+              })}
+            </ol>
+          </div>
+        ) : (
+          <button
+            onClick={handleSubmit}
+            className={`w-full py-3 px-4 rounded-md text-sm font-medium transition cursor-pointer ${
+              isOptimal && previewSaved > 0
+                ? "bg-[#157A5E] hover:bg-[#11634C] text-white"
+                : "bg-[#162321] hover:bg-[#2A3B38] text-white"
+            }`}
+          >
+            {isOptimal && previewSaved > 0
+              ? `Registrar riego y cobrar +${previewXlm.toFixed(2)} XLM`
+              : "Enviar lectura del ciclo"}
+          </button>
+        )}
+
+        {errorMsg && (
+          <p className="text-xs text-[#B85D3B] bg-[#FDF4F0] border border-[#B85D3B]/30 rounded-md p-3">
+            {errorMsg}
           </p>
-        </div>
+        )}
+      </section>
 
-        <div className="bg-white rounded-2xl p-5 border border-[#E2E8E4]">
-          <div className="flex items-center justify-between text-[#526661] text-xs font-medium">
-            <span>Tu agua ahorrada verificada</span>
-            <Droplets className="w-4 h-4 text-[#14919B]" />
-          </div>
-          <div className="mt-2 flex items-baseline gap-2">
-            <span className="font-mono text-3xl font-semibold text-[#0F1F1C]">
-              {totalSavedPlot.toLocaleString("es-PE")} L
-            </span>
-          </div>
-          <p className="text-xs text-[#526661] mt-2">
-            Línea base de referencia:{" "}
-            <span className="font-mono">
-              {plot.baseline_liters.toLocaleString("es-PE")} L
-            </span>
-          </p>
-        </div>
-
-        <div className="bg-white rounded-2xl p-5 border border-[#E2E8E4]">
-          <div className="flex items-center justify-between text-[#526661] text-xs font-medium">
-            <span>Tus recompensas acumuladas</span>
-            <Coins className="w-4 h-4 text-[#10B981]" />
-          </div>
-          <div className="mt-2 flex items-baseline gap-2">
-            <span className="font-mono text-3xl font-semibold text-[#10B981]">
-              +{totalEarnedPlot.toFixed(2)}
-            </span>
-            <span className="font-mono text-sm font-medium text-[#526661]">
-              XLM
-            </span>
-          </div>
-          <p className="text-xs text-[#526661] mt-2 font-mono truncate">
-            Billetera: {plot.farmer_wallet.slice(0, 8)}...
-            {plot.farmer_wallet.slice(-6)}
-          </p>
-        </div>
-      </div>
-
-      {/* Panel principal: 2 columnas */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        {/* Izquierda: Gráfica y Simulador de sensores */}
-        <div className="lg:col-span-7 bg-white rounded-2xl p-6 border border-[#E2E8E4] space-y-5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h2 className="text-base font-semibold text-[#0F1F1C]">
-                Telemetría de Humedad del Suelo
-              </h2>
-              <p className="text-xs text-[#526661]">
-                Banda verde indica el rango óptimo validado para tu cultivo
-              </p>
-            </div>
-            <div className="flex gap-2">
-              <button
-                onClick={handlePresetOptimal}
-                className="px-3 py-1.5 rounded-lg text-xs font-medium bg-[#ECFDF5] text-[#0D5C63] border border-[#10B981]/30 hover:bg-[#D1FAE5] transition cursor-pointer"
-              >
-                Simular riego óptimo
-              </button>
-              <button
-                onClick={handlePresetOverwater}
-                className="px-3 py-1.5 rounded-lg text-xs font-medium bg-[#FEF3C7] text-[#B45309] border border-[#D97706]/30 hover:bg-[#FDE68A] transition cursor-pointer"
-              >
-                Simular sobrerriego
-              </button>
-            </div>
-          </div>
-
-          <div className="h-56 w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <AreaChart
-                data={chartData}
-                margin={{ top: 10, right: 10, left: -20, bottom: 0 }}
-              >
-                <defs>
-                  <linearGradient id="waruMoisture" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#14919B" stopOpacity={0.28} />
-                    <stop offset="95%" stopColor="#14919B" stopOpacity={0.02} />
-                  </linearGradient>
-                </defs>
-                <CartesianGrid strokeDasharray="3 3" stroke="#EDF1EE" />
-                <XAxis
-                  dataKey="label"
-                  tick={{ fontSize: 11, fill: "#526661" }}
-                />
-                <YAxis
-                  domain={[20, 95]}
-                  tick={{ fontSize: 11, fill: "#526661" }}
-                  unit="%"
-                />
-                <Tooltip
-                  contentStyle={{
-                    borderRadius: "12px",
-                    border: "1px solid #E2E8E4",
-                    fontSize: "12px",
-                  }}
-                />
-                <ReferenceArea
-                  y1={plot.optimal_min_moisture}
-                  y2={plot.optimal_max_moisture}
-                  fill="#10B981"
-                  fillOpacity={0.12}
-                />
-                <Area
-                  type="monotone"
-                  dataKey="humedad"
-                  stroke="#14919B"
-                  strokeWidth={2.5}
-                  fill="url(#waruMoisture)"
-                />
-              </AreaChart>
-            </ResponsiveContainer>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-[#EDF1EE]">
-            <div>
-              <div className="flex justify-between text-xs mb-1.5">
-                <span className="text-[#526661] font-medium">
-                  Humedad medida
+      {/* Comprobante estilo recibo bancario */}
+      {lastResult && (
+        <section
+          className={`rounded-lg border p-5 space-y-3 ${
+            lastResult.approved
+              ? "bg-white border-[#157A5E]/40"
+              : "bg-[#FDF7F4] border-[#B85D3B]/35"
+          }`}
+        >
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex items-center gap-2">
+              {lastResult.approved ? (
+                <span className="w-6 h-6 rounded-full bg-[#157A5E]/15 text-[#157A5E] flex items-center justify-center">
+                  <Check className="w-3.5 h-3.5" />
                 </span>
-                <span className="font-mono font-semibold text-[#0F1F1C]">
-                  {moisturePct}%
+              ) : (
+                <span className="w-6 h-6 rounded-full bg-[#B85D3B]/15 text-[#B85D3B] flex items-center justify-center">
+                  <AlertTriangle className="w-3.5 h-3.5" />
                 </span>
-              </div>
-              <input
-                type="range"
-                min={25}
-                max={90}
-                value={moisturePct}
-                onChange={(e) => setMoisturePct(Number(e.target.value))}
-                className="w-full accent-[#0D5C63] cursor-pointer"
-              />
-            </div>
-
-            <div>
-              <div className="flex justify-between text-xs mb-1.5">
-                <span className="text-[#526661] font-medium">
-                  Agua aplicada (ciclo)
-                </span>
-                <span className="font-mono font-semibold text-[#0F1F1C]">
-                  {litersApplied.toLocaleString("es-PE")} L
-                </span>
-              </div>
-              <input
-                type="range"
-                min={1500}
-                max={5000}
-                step={50}
-                value={litersApplied}
-                onChange={(e) => setLitersApplied(Number(e.target.value))}
-                className="w-full accent-[#0D5C63] cursor-pointer"
-              />
-            </div>
-          </div>
-        </div>
-
-        {/* Derecha: Validador dMRV y Liberación */}
-        <div className="lg:col-span-5 bg-white rounded-2xl p-6 border border-[#E2E8E4] flex flex-col justify-between gap-5">
-          <div className="space-y-4">
-            <div>
-              <h2 className="text-base font-semibold text-[#0F1F1C]">
-                Validación de Ciclo y Cobro
-              </h2>
-              <p className="text-xs text-[#526661]">
-                Envía la lectura de tu parcela para liberar tu incentivo
-              </p>
-            </div>
-
-            <div className="rounded-xl bg-[#F7F8F6] border border-[#E2E8E4] p-4 space-y-2.5 text-sm">
-              <div className="flex justify-between">
-                <span className="text-[#526661]">Ahorro estimado</span>
-                <span className="font-mono font-semibold text-[#0F1F1C]">
-                  {previewSaved.toLocaleString("es-PE")} L
-                </span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-[#526661]">Estado de humedad</span>
-                <span
-                  className={`font-medium ${
-                    previewOptimal ? "text-[#10B981]" : "text-[#D97706]"
-                  }`}
-                >
-                  {previewOptimal ? "Cumple criterio" : "Sobrerriego / Estrés"}
-                </span>
-              </div>
-              <div className="flex justify-between pt-2 border-t border-[#E2E8E4]">
-                <span className="text-[#526661] font-medium">
-                  Recompensa estimada
-                </span>
-                <span className="font-mono text-base font-semibold text-[#0D5C63]">
-                  +{previewPayout.toFixed(2)} XLM
-                </span>
+              )}
+              <div>
+                <h3 className="text-sm font-semibold text-[#162321]">
+                  {lastResult.approved
+                    ? "Bono acreditado en tu billetera"
+                    : "Ciclo registrado sin bono"}
+                </h3>
+                <p className="text-xs text-[#5B6B68]">
+                  {lastResult.approved
+                    ? `Ahorro validado: ${lastResult.milestone.liters_saved.toLocaleString("es-PE")} L`
+                    : "No se cumplió el rango óptimo de humedad"}
+                </p>
               </div>
             </div>
 
-            {walletAddress ? (
-              <label className="flex items-center gap-2 text-xs text-[#526661] cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={payToConnectedWallet}
-                  onChange={(e) => setPayToConnectedWallet(e.target.checked)}
-                  className="rounded accent-[#0D5C63]"
-                />
-                <span>
-                  Recibir en mi Freighter conectada (
-                  <span className="font-mono">
-                    {walletAddress.slice(0, 4)}...{walletAddress.slice(-4)}
-                  </span>
-                  )
-                </span>
-              </label>
-            ) : (
-              <p className="text-xs text-[#526661] bg-[#F7F8F6] px-3 py-2 rounded-lg border border-[#E2E8E4]">
-                Tu recompensa se depositará automáticamente en la billetera
-                registrada de tu parcela (sin comisiones para ti).
-              </p>
+            {lastResult.approved && (
+              <span className="font-mono text-base font-semibold text-[#157A5E]">
+                +{lastResult.milestone.payout_amount.toFixed(2)} XLM
+              </span>
             )}
           </div>
 
-          <div className="space-y-3">
+          <p className="text-sm text-[#162321]/85 leading-relaxed">
+            {lastResult.milestone.ai_summary}
+          </p>
+
+          {/* Respaldo técnico oculto por defecto para no abrumar al agricultor */}
+          <div className="pt-2 border-t border-[#ECE8DD]">
             <button
-              onClick={handleSubmit}
-              disabled={submitting}
-              className="w-full py-3 px-4 rounded-xl bg-[#0D5C63] hover:bg-[#09464B] disabled:opacity-60 text-white font-medium text-sm flex items-center justify-center gap-2 transition cursor-pointer"
+              onClick={() => setShowTechDetails((prev) => !prev)}
+              className="inline-flex items-center gap-1 text-xs font-medium text-[#5B6B68] hover:text-[#162321] cursor-pointer"
             >
-              {submitting ? (
-                <>
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                  Validando y confirmando en Stellar...
-                </>
+              <span>Ver respaldo técnico</span>
+              {showTechDetails ? (
+                <ChevronUp className="w-3.5 h-3.5" />
               ) : (
-                <>
-                  <Sparkles className="w-4 h-4" />
-                  Validar y liberar micro-pago
-                </>
+                <ChevronDown className="w-3.5 h-3.5" />
               )}
             </button>
 
-            {errorMsg && (
-              <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700">
-                {errorMsg}
-              </div>
-            )}
-          </div>
-        </div>
-      </div>
-
-      {/* Confirmación instantánea */}
-      {lastResult && (
-        <div
-          className={`rounded-2xl p-5 border ${
-            lastResult.approved
-              ? "bg-[#ECFDF5] border-[#10B981]/30"
-              : "bg-[#FEF3C7]/60 border-[#D97706]/30"
-          }`}
-        >
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-            <div className="space-y-1.5">
-              <div className="flex items-center gap-2">
-                {lastResult.approved ? (
-                  <CheckCircle2 className="w-5 h-5 text-[#10B981]" />
-                ) : (
-                  <AlertTriangle className="w-5 h-5 text-[#D97706]" />
+            {showTechDetails && (
+              <div className="mt-2.5 space-y-1.5 text-xs font-mono text-[#5B6B68] bg-[#FAF9F5] p-3 rounded-md border border-[#E3DFD3]">
+                <p className="truncate">
+                  Huella SHA-256: {lastResult.milestone.evidence_hash}
+                </p>
+                {lastResult.stellar && (
+                  <a
+                    href={lastResult.stellar.explorerTxUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 text-[#0B4F55] hover:underline"
+                  >
+                    Verificar transacción en Stellar Expert
+                    <ExternalLink className="w-3 h-3" />
+                  </a>
                 )}
-                <h3 className="font-semibold text-[#0F1F1C]">
-                  {lastResult.approved
-                    ? `Pago recibido en Testnet: +${lastResult.milestone.payout_amount.toFixed(2)} XLM`
-                    : "Ciclo rechazado — sin liberación de pago"}
-                </h3>
               </div>
-              <p className="text-sm text-[#0F1F1C]/85">
-                {lastResult.milestone.ai_summary}
-              </p>
-              <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs font-mono text-[#526661]">
-                <span>
-                  Evidencia SHA-256:{" "}
-                  {lastResult.milestone.evidence_hash.slice(0, 16)}...
-                </span>
-                {lastResult.approved && <span>Fee de red: ~0.00001 XLM</span>}
-              </div>
-            </div>
-
-            {lastResult.stellar && (
-              <a
-                href={lastResult.stellar.explorerTxUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="shrink-0 inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-white border border-[#10B981]/40 text-sm font-medium text-[#0D5C63] hover:bg-[#F7F8F6] transition"
-              >
-                Ver comprobante
-                <ExternalLink className="w-4 h-4" />
-              </a>
             )}
           </div>
-        </div>
+        </section>
       )}
 
-      {/* Historial privado del agricultor */}
-      <div className="bg-white rounded-2xl border border-[#E2E8E4] overflow-hidden">
-        <div className="px-6 py-4 border-b border-[#E2E8E4]">
-          <h2 className="text-base font-semibold text-[#0F1F1C]">
-            Tus últimos pagos y validaciones
+      {/* Historial compacto de riegos y pagos del productor */}
+      <section className="space-y-3">
+        <div className="flex items-center justify-between">
+          <h2 className="text-sm font-semibold text-[#162321]">
+            Tus últimos movimientos
           </h2>
+          <span className="text-xs text-[#5B6B68]">
+            {readings.length} lecturas registradas
+          </span>
         </div>
-        <div className="divide-y divide-[#EDF1EE]">
+
+        <div className="bg-white border border-[#E3DFD3] rounded-lg divide-y divide-[#ECE8DD]">
           {myMilestones.length === 0 ? (
-            <p className="px-6 py-8 text-center text-sm text-[#526661]">
-              Aún no registras ciclos validados en esta sesión.
-            </p>
+            <div className="px-5 py-8 text-center text-sm text-[#5B6B68]">
+              Cuando registres tu primer riego aparecerá aquí tu comprobante.
+            </div>
           ) : (
             myMilestones.slice(0, 6).map((m) => (
               <div
                 key={m.id}
-                className="px-6 py-3.5 flex flex-wrap items-center justify-between gap-3 text-sm"
+                className="px-5 py-3.5 flex items-center justify-between gap-3"
               >
-                <div>
-                  <div className="font-medium text-[#0F1F1C]">
-                    {m.status === "PAID"
-                      ? `Ahorro verificado: ${m.liters_saved.toLocaleString("es-PE")} L`
-                      : "Ciclo rechazado por sobrerriego / estrés"}
-                  </div>
-                  <div className="text-xs font-mono text-[#526661]">
-                    {new Date(m.created_at).toLocaleString("es-PE", {
-                      day: "2-digit",
-                      month: "short",
-                      hour: "2-digit",
-                      minute: "2-digit",
-                    })}
+                <div className="flex items-center gap-3 min-w-0">
+                  <span
+                    className={`w-2 h-2 rounded-full shrink-0 ${
+                      m.status === "PAID" ? "bg-[#157A5E]" : "bg-[#B85D3B]"
+                    }`}
+                  />
+                  <div className="min-w-0">
+                    <p className="text-sm font-medium text-[#162321] truncate">
+                      {m.status === "PAID"
+                        ? `Ahorro de ${m.liters_saved.toLocaleString("es-PE")} L`
+                        : "Riego fuera de rango"}
+                    </p>
+                    <p className="text-xs text-[#5B6B68]">
+                      {new Date(m.created_at).toLocaleString("es-PE", {
+                        day: "2-digit",
+                        month: "short",
+                        hour: "2-digit",
+                        minute: "2-digit",
+                      })}
+                    </p>
                   </div>
                 </div>
 
-                <div className="flex items-center gap-4">
-                  <span
-                    className={`font-mono font-semibold ${
-                      m.status === "PAID"
-                        ? "text-[#10B981]"
-                        : "text-[#D97706]"
+                <div className="text-right shrink-0">
+                  <p
+                    className={`font-mono text-sm font-semibold ${
+                      m.status === "PAID" ? "text-[#157A5E]" : "text-[#5B6B68]"
                     }`}
                   >
                     {m.payout_amount > 0
                       ? `+${m.payout_amount.toFixed(2)} XLM`
-                      : "0.00 XLM"}
-                  </span>
+                      : "S/ 0.00"}
+                  </p>
                   {m.tx_hash && (
                     <a
                       href={`https://stellar.expert/explorer/testnet/tx/${m.tx_hash}`}
                       target="_blank"
                       rel="noreferrer"
-                      className="inline-flex items-center gap-1 text-xs font-mono text-[#14919B] hover:underline"
+                      className="text-[11px] text-[#0B4F55] hover:underline"
                     >
-                      Recibo <ExternalLink className="w-3.5 h-3.5" />
+                      Recibo
                     </a>
                   )}
                 </div>
@@ -542,6 +486,92 @@ export function FarmerView({
             ))
           )}
         </div>
+      </section>
+
+      {/* Cajón flotante discreto: Simulador IoT separado del producto real */}
+      <div className="fixed bottom-4 right-4 z-40">
+        {simDrawerOpen ? (
+          <div className="w-80 bg-white border border-[#162321]/20 rounded-lg shadow-lg p-4 space-y-4">
+            <div className="flex items-center justify-between border-b border-[#ECE8DD] pb-2.5">
+              <div className="flex items-center gap-2">
+                <Droplets className="w-4 h-4 text-[#0B4F55]" />
+                <span className="text-xs font-semibold uppercase tracking-[0.08em] text-[#162321]">
+                  Simulador Sensor IoT
+                </span>
+              </div>
+              <button
+                onClick={() => setSimDrawerOpen(false)}
+                className="text-[#5B6B68] hover:text-[#162321] cursor-pointer"
+                aria-label="Cerrar simulador"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                onClick={applyOptimalPreset}
+                className="py-1.5 px-2.5 rounded-md text-xs font-medium bg-[#EDF7F3] text-[#157A5E] border border-[#157A5E]/25 hover:bg-[#DFF1EA] cursor-pointer"
+              >
+                Riego óptimo
+              </button>
+              <button
+                onClick={applyOverwaterPreset}
+                className="py-1.5 px-2.5 rounded-md text-xs font-medium bg-[#FDF4F0] text-[#B85D3B] border border-[#B85D3B]/25 hover:bg-[#F9E7DF] cursor-pointer"
+              >
+                Sobrerriego
+              </button>
+            </div>
+
+            <div className="space-y-3">
+              <div>
+                <div className="flex justify-between text-xs mb-1">
+                  <span className="text-[#5B6B68]">Humedad del sensor</span>
+                  <span className="font-mono font-medium">{moisturePct}%</span>
+                </div>
+                <input
+                  type="range"
+                  min={25}
+                  max={90}
+                  value={moisturePct}
+                  onChange={(e) => setMoisturePct(Number(e.target.value))}
+                  className="w-full accent-[#0B4F55] cursor-pointer"
+                />
+              </div>
+
+              <div>
+                <div className="flex justify-between text-xs mb-1">
+                  <span className="text-[#5B6B68]">Agua aplicada</span>
+                  <span className="font-mono font-medium">
+                    {litersApplied.toLocaleString("es-PE")} L
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min={1500}
+                  max={5000}
+                  step={50}
+                  value={litersApplied}
+                  onChange={(e) => setLitersApplied(Number(e.target.value))}
+                  className="w-full accent-[#0B4F55] cursor-pointer"
+                />
+              </div>
+            </div>
+
+            <p className="text-[11px] text-[#5B6B68]">
+              Solo para evaluación: ajusta la señal entrante del sensor sin
+              alterar la interfaz real de campo.
+            </p>
+          </div>
+        ) : (
+          <button
+            onClick={() => setSimDrawerOpen(true)}
+            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-full bg-[#162321] hover:bg-[#0B4F55] text-white text-xs font-medium shadow-md transition cursor-pointer"
+          >
+            <SlidersHorizontal className="w-3.5 h-3.5" />
+            <span>Simulador IoT · Demo</span>
+          </button>
+        )}
       </div>
     </div>
   );

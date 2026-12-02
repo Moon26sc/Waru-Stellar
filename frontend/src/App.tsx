@@ -32,12 +32,16 @@ export default function App() {
   const [walletAddress, setWalletAddress] = useState<string | null>(null);
   const [bannerError, setBannerError] = useState<string | null>(null);
 
-  const loadPlots = useCallback(async () => {
+  const loadPublicBootstrap = useCallback(async () => {
     try {
-      const plotsData = await api.getPlots();
+      const [plotsData, statsData] = await Promise.all([
+        api.getPlots(),
+        api.getVaultStats(),
+      ]);
       setPlots(plotsData);
+      setStats(statsData);
     } catch {
-      // Se reintenta al iniciar sesión si el backend aún está levantando
+      // Se reintenta si el backend aún está iniciando
     }
   }, []);
 
@@ -63,14 +67,14 @@ export default function App() {
       setBannerError(null);
     } catch (err) {
       setBannerError(
-        `No se pudo conectar con el backend (${(err as Error).message}). Verifica que corra en localhost:4000.`
+        `No se pudo conectar con el backend (${(err as Error).message}).`
       );
     }
   }, []);
 
   useEffect(() => {
-    loadPlots();
-  }, [loadPlots]);
+    loadPublicBootstrap();
+  }, [loadPublicBootstrap]);
 
   useEffect(() => {
     if (session) {
@@ -88,6 +92,7 @@ export default function App() {
     sessionStorage.removeItem(SESSION_KEY);
     setSession(null);
     setBannerError(null);
+    loadPublicBootstrap();
   };
 
   const handleConnectWallet = async () => {
@@ -116,17 +121,21 @@ export default function App() {
 
   if (!session) {
     return (
-      <AccessPortal plots={plots} onSelectSession={handleSelectSession} />
+      <AccessPortal
+        plots={plots}
+        stats={stats}
+        onSelectSession={handleSelectSession}
+      />
     );
   }
 
-  const farmerPlot =
-    session.role === "farmer"
-      ? plots.find((p) => p.code === session.plotCode) || plots[0] || null
-      : null;
+  const isFarmer = session.role === "farmer";
+  const farmerPlot = isFarmer
+    ? plots.find((p) => p.code === session.plotCode) || plots[0] || null
+    : null;
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#F7F8F6]">
+    <div className="min-h-screen flex flex-col bg-[#FAF9F5]">
       <Navbar
         session={session}
         onLogout={handleLogout}
@@ -135,9 +144,13 @@ export default function App() {
         contractId={stats?.contractId || DEFAULT_CONTRACT_ID}
       />
 
-      <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-8 space-y-6">
+      <main
+        className={`flex-1 w-full mx-auto px-4 sm:px-6 py-8 space-y-6 ${
+          isFarmer ? "max-w-xl" : "max-w-6xl"
+        }`}
+      >
         {bannerError && (
-          <div className="p-3.5 rounded-xl bg-[#FEF3C7] border border-[#D97706]/30 text-xs text-[#92400E] flex items-center justify-between gap-3">
+          <div className="p-3 rounded-md bg-[#FDF4F0] border border-[#B85D3B]/30 text-xs text-[#B85D3B] flex items-center justify-between gap-3">
             <span>{bannerError}</span>
             <button
               onClick={() => setBannerError(null)}
@@ -148,7 +161,7 @@ export default function App() {
           </div>
         )}
 
-        {session.role === "farmer" ? (
+        {isFarmer ? (
           <FarmerView
             plot={farmerPlot}
             readings={readings}
@@ -166,19 +179,6 @@ export default function App() {
           />
         )}
       </main>
-
-      <footer className="border-t border-[#E2E8E4] bg-white py-4 text-center text-xs text-[#526661]">
-        Waru · Stellar Codember Perú 2026 · Contrato en Testnet:{" "}
-        <a
-          href={`https://stellar.expert/explorer/testnet/contract/${stats?.contractId || DEFAULT_CONTRACT_ID}`}
-          target="_blank"
-          rel="noreferrer"
-          className="font-mono text-[#14919B] hover:underline"
-        >
-          {(stats?.contractId || DEFAULT_CONTRACT_ID).slice(0, 10)}...
-          {(stats?.contractId || DEFAULT_CONTRACT_ID).slice(-6)}
-        </a>
-      </footer>
     </div>
   );
-}  
+}

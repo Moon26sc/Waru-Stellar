@@ -1,38 +1,43 @@
-export function WaruLogo() {
+interface WaruLogoProps {
+  subtleTag?: string;
+}
+
+export function WaruLogo({ subtleTag }: WaruLogoProps) {
   return (
     <div className="flex items-center gap-2.5 select-none">
       <svg
-        width="32"
-        height="32"
+        width="28"
+        height="28"
         viewBox="0 0 36 36"
         fill="none"
         xmlns="http://www.w3.org/2000/svg"
-        aria-label="Logo de Waru"
+        aria-label="Waru"
       >
-        <rect width="36" height="36" rx="10" fill="#0D5C63" fillOpacity="0.08" />
         <path
-          d="M7 11L12.5 25L18 13.5L23.5 25L29 11"
-          stroke="#0D5C63"
+          d="M5 10L11.5 26L18 12.5L24.5 26L31 10"
+          stroke="#0B4F55"
           strokeWidth="3.2"
           strokeLinecap="round"
           strokeLinejoin="round"
         />
         <path
-          d="M12.5 25L18 18.5L23.5 25"
-          stroke="#14919B"
+          d="M11.5 26L18 18.5L24.5 26"
+          stroke="#157A5E"
           strokeWidth="3.2"
           strokeLinecap="round"
           strokeLinejoin="round"
         />
       </svg>
 
-      <div className="flex items-center gap-2">
-        <span className="text-xl font-semibold tracking-[-0.03em] text-[#0F1F1C]">
+      <div className="flex items-baseline gap-2">
+        <span className="text-lg font-semibold tracking-[-0.03em] text-[#162321]">
           waru
         </span>
-        <span className="font-mono text-[10px] font-medium uppercase tracking-wider px-2 py-0.5 rounded-full bg-[#0D5C63]/10 text-[#0D5C63] border border-[#0D5C63]/20">
-          Testnet
-        </span>
+        {subtleTag && (
+          <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-[#5B6B68]">
+            {subtleTag}
+          </span>
+        )}
       </div>
     </div>
   );

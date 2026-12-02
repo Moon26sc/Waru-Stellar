@@ -1,14 +1,19 @@
 import { useState } from "react";
-import { Sprout, Landmark, ArrowRight, ShieldCheck, Lock } from "lucide-react";
+import { ArrowUpRight } from "lucide-react";
 import { WaruLogo } from "./WaruLogo";
-import type { Plot, UserSession } from "../types/waru";
+import type { Plot, UserSession, VaultStats } from "../types/waru";
 
 interface AccessPortalProps {
   plots: Plot[];
+  stats: VaultStats | null;
   onSelectSession: (session: UserSession) => void;
 }
 
-export function AccessPortal({ plots, onSelectSession }: AccessPortalProps) {
+export function AccessPortal({
+  plots,
+  stats,
+  onSelectSession,
+}: AccessPortalProps) {
   const [selectedPlotCode, setSelectedPlotCode] = useState(
     plots[0]?.code || "ICA-PARC-01"
   );
@@ -22,8 +27,8 @@ export function AccessPortal({ plots, onSelectSession }: AccessPortalProps) {
       displayName: activePlot?.farmer_name || "Carlos Mendoza",
       plotCode: activePlot?.code || "ICA-PARC-01",
       organization: activePlot
-        ? `Parcela ${activePlot.code} · ${activePlot.crop_type}`
-        : "Parcela ICA-PARC-01",
+        ? `${activePlot.code} · ${activePlot.crop_type}`
+        : "ICA-PARC-01 · Uva de mesa",
     });
   };
 
@@ -36,150 +41,148 @@ export function AccessPortal({ plots, onSelectSession }: AccessPortalProps) {
   };
 
   return (
-    <div className="min-h-screen bg-[#F7F8F6] flex flex-col justify-between">
-      <header className="max-w-5xl w-full mx-auto px-6 pt-8 flex items-center justify-between">
-        <WaruLogo />
-        <span className="hidden sm:inline-flex items-center gap-1.5 text-xs text-[#526661] bg-white px-3 py-1.5 rounded-full border border-[#E2E8E4]">
-          <Lock className="w-3.5 h-3.5 text-[#0D5C63]" />
-          Acceso segmentado por rol (RBAC)
+    <div className="min-h-screen bg-[#FAF9F5] text-[#162321] flex flex-col">
+      {/* Barra mínima superior */}
+      <header className="max-w-6xl w-full mx-auto px-6 sm:px-10 pt-8 flex items-center justify-between">
+        <WaruLogo subtleTag="Testnet" />
+        <span className="font-mono text-[11px] text-[#5B6B68]">
+          Cuenca Ica · Chincha
         </span>
       </header>
 
-      <main className="max-w-5xl w-full mx-auto px-6 py-12 space-y-8">
-        <div className="max-w-2xl space-y-2.5">
-          <h1 className="text-3xl sm:text-4xl font-semibold tracking-tight text-[#0F1F1C]">
-            Eficiencia hídrica verificable y micro-pagos en Stellar
-          </h1>
-          <p className="text-sm sm:text-base text-[#526661]">
-            Selecciona el portal al que deseas ingresar. Cada perfil accede
-            únicamente a su información operativa y se sincroniza de forma
-            auditable a través del contrato{" "}
-            <span className="font-mono text-[#0D5C63]">WaruVault</span>.
-          </p>
-        </div>
+      {/* Composición editorial 50/50 */}
+      <main className="flex-1 max-w-6xl w-full mx-auto px-6 sm:px-10 py-14 grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-16 items-center">
+        {/* Columna izquierda: propósito + datos reales en vivo */}
+        <section className="lg:col-span-7 space-y-8">
+          <div className="space-y-4">
+            <p className="font-mono text-xs uppercase tracking-[0.14em] text-[#0B4F55]">
+              Inspirado en los Waru Waru · Construido en Stellar
+            </p>
+            <h1 className="text-4xl sm:text-5xl font-semibold tracking-[-0.03em] leading-[1.08] text-[#162321]">
+              Cada litro ahorrado en campo se convierte en ingreso directo.
+            </h1>
+            <p className="text-base text-[#5B6B68] max-w-xl leading-relaxed">
+              Waru conecta sensores de humedad agrícola con bóvedas corporativas
+              en Soroban: cuando el riego se mantiene en rango óptimo, el bono
+              se acredita al productor en segundos y el ahorro queda auditado
+              para el Certificado Azul.
+            </p>
+          </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          {/* Tarjeta Portal Agricultor */}
-          <div className="bg-white rounded-2xl p-6 border border-[#E2E8E4] flex flex-col justify-between gap-6 hover:border-[#14919B]/50 transition">
-            <div className="space-y-4">
-              <div className="w-11 h-11 rounded-xl bg-[#ECFDF5] border border-[#10B981]/20 flex items-center justify-center text-[#0D5C63]">
-                <Sprout className="w-5 h-5" />
-              </div>
+          {/* Métricas vivas del contrato separadas por líneas finas */}
+          <div className="pt-6 border-t border-[#E3DFD3] grid grid-cols-3 gap-6 max-w-lg">
+            <div>
+              <p className="text-xs text-[#5B6B68]">Agua verificada</p>
+              <p className="mt-1 font-mono text-xl sm:text-2xl font-semibold text-[#162321]">
+                {stats
+                  ? `${stats.totalLitersSaved.toLocaleString("es-PE")} L`
+                  : "—"}
+              </p>
+            </div>
+            <div>
+              <p className="text-xs text-[#5B6B68]">Bonos pagados</p>
+              <p className="mt-1 font-mono text-xl sm:text-2xl font-semibold text-[#157A5E]">
+                {stats ? stats.milestoneCount : "—"}
+              </p>
+            </div>
+            <div>
+              <p className="text-xs text-[#5B6B68]">Fondo disponible</p>
+              <p className="mt-1 font-mono text-xl sm:text-2xl font-semibold text-[#0B4F55]">
+                {stats ? `${stats.vaultBalanceXlm.toFixed(0)} XLM` : "—"}
+              </p>
+            </div>
+          </div>
+        </section>
 
-              <div>
-                <span className="text-[11px] font-mono uppercase tracking-wider text-[#14919B]">
-                  Portal Privado · Productor
-                </span>
-                <h2 className="text-xl font-semibold text-[#0F1F1C] mt-1">
-                  Portal Agricultor
-                </h2>
-                <p className="text-sm text-[#526661] mt-1.5">
-                  Monitorea la humedad de tu parcela, valida ciclos de riego
-                  eficiente y recibe micro-pagos directos en tu billetera.
-                </p>
-              </div>
+        {/* Columna derecha: accesos separados por rol sin tarjetas repetitivas */}
+        <section className="lg:col-span-5 bg-white border border-[#E3DFD3] rounded-lg divide-y divide-[#E3DFD3]">
+          <div className="px-6 py-4 flex items-center justify-between">
+            <span className="text-xs font-medium uppercase tracking-[0.1em] text-[#5B6B68]">
+              Ingresar a un portal
+            </span>
+            <span className="font-mono text-[11px] text-[#5B6B68]">
+              Sesiones aisladas
+            </span>
+          </div>
 
-              <div className="space-y-1.5">
-                <label className="block text-xs font-medium text-[#526661]">
-                  Cuenta demo de agricultor:
-                </label>
-                <select
-                  value={selectedPlotCode}
-                  onChange={(e) => setSelectedPlotCode(e.target.value)}
-                  className="w-full bg-[#F7F8F6] border border-[#E2E8E4] rounded-xl px-3 py-2 text-sm text-[#0F1F1C] focus:outline-none focus:border-[#14919B]"
-                >
-                  {plots.length > 0 ? (
-                    plots.map((p) => (
-                      <option key={p.code} value={p.code}>
-                        {p.farmer_name} — {p.code} ({p.crop_type})
-                      </option>
-                    ))
-                  ) : (
-                    <option value="ICA-PARC-01">
-                      Carlos Mendoza — ICA-PARC-01 (Uva de mesa)
+          {/* Acceso 1: Productor */}
+          <div className="p-6 space-y-4">
+            <div className="space-y-1">
+              <h2 className="text-lg font-semibold text-[#162321]">
+                Soy agricultor
+              </h2>
+              <p className="text-sm text-[#5B6B68]">
+                Revisa la humedad de tu parcela y cobra tus bonos de ahorro
+                hídrico.
+              </p>
+            </div>
+
+            <div className="space-y-1.5">
+              <label
+                htmlFor="plot-select"
+                className="block text-xs text-[#5B6B68]"
+              >
+                Parcela registrada (demo)
+              </label>
+              <select
+                id="plot-select"
+                value={selectedPlotCode}
+                onChange={(e) => setSelectedPlotCode(e.target.value)}
+                className="w-full bg-[#FAF9F5] border border-[#E3DFD3] rounded-md px-3 py-2 text-sm text-[#162321] focus:outline-none focus:border-[#0B4F55]"
+              >
+                {plots.length > 0 ? (
+                  plots.map((p) => (
+                    <option key={p.code} value={p.code}>
+                      {p.farmer_name} · {p.code} ({p.crop_type})
                     </option>
-                  )}
-                </select>
-              </div>
-
-              <ul className="text-xs text-[#526661] space-y-1.5 pt-1">
-                <li>• Acceso exclusivo a su propia parcela e historial</li>
-                <li>• Sin acceso a presupuestos ni bóvedas corporativas</li>
-              </ul>
+                  ))
+                ) : (
+                  <option value="ICA-PARC-01">
+                    Carlos Mendoza · ICA-PARC-01 (Uva de mesa)
+                  </option>
+                )}
+              </select>
             </div>
 
             <button
               onClick={handleFarmerLogin}
-              className="w-full py-3 px-4 rounded-xl bg-[#0D5C63] hover:bg-[#09464B] text-white text-sm font-medium flex items-center justify-center gap-2 transition cursor-pointer"
+              className="w-full py-2.5 px-4 rounded-md bg-[#0B4F55] hover:bg-[#083B40] text-white text-sm font-medium flex items-center justify-between transition cursor-pointer"
             >
-              Ingresar como Agricultor
-              <ArrowRight className="w-4 h-4" />
+              <span>Abrir mi parcela</span>
+              <ArrowUpRight className="w-4 h-4" />
             </button>
           </div>
 
-          {/* Tarjeta Portal Patrocinador B2B */}
-          <div className="bg-white rounded-2xl p-6 border border-[#E2E8E4] flex flex-col justify-between gap-6 hover:border-[#14919B]/50 transition">
-            <div className="space-y-4">
-              <div className="w-11 h-11 rounded-xl bg-[#0D5C63]/10 border border-[#0D5C63]/15 flex items-center justify-center text-[#0D5C63]">
-                <Landmark className="w-5 h-5" />
-              </div>
-
-              <div>
-                <span className="text-[11px] font-mono uppercase tracking-wider text-[#0D5C63]">
-                  Portal Corporativo · B2B
-                </span>
-                <h2 className="text-xl font-semibold text-[#0F1F1C] mt-1">
-                  Portal Patrocinador
-                </h2>
-                <p className="text-sm text-[#526661] mt-1.5">
-                  Administra el fondo de incentivos en Soroban, audita los
-                  litros ahorrados en la cuenca y exporta reportes para
-                  Certificado Azul.
-                </p>
-              </div>
-
-              <div className="rounded-xl bg-[#F7F8F6] border border-[#E2E8E4] px-3.5 py-2.5 text-xs">
-                <div className="font-medium text-[#0F1F1C]">
-                  AgroExportadora Ica S.A.
-                </div>
-                <div className="text-[#526661] mt-0.5">
-                  Sesión demo · Programa de Valor Compartido Hídrico
-                </div>
-              </div>
-
-              <ul className="text-xs text-[#526661] space-y-1.5 pt-1">
-                <li>• Gestión de bóveda y fondeo vía Freighter Wallet</li>
-                <li>• Auditoría agregada por código de parcela y exportación CSV</li>
-              </ul>
+          {/* Acceso 2: Patrocinador B2B */}
+          <div className="p-6 space-y-4">
+            <div className="space-y-1">
+              <h2 className="text-lg font-semibold text-[#162321]">
+                Soy patrocinador corporativo
+              </h2>
+              <p className="text-sm text-[#5B6B68]">
+                Fondea la bóveda en Soroban y audita el ahorro por cuenca para
+                reportes ESG.
+              </p>
             </div>
 
             <button
               onClick={handleSponsorLogin}
-              className="w-full py-3 px-4 rounded-xl bg-white hover:bg-[#F7F8F6] text-[#0D5C63] border border-[#0D5C63] text-sm font-medium flex items-center justify-center gap-2 transition cursor-pointer"
+              className="w-full py-2.5 px-4 rounded-md bg-[#FAF9F5] hover:bg-[#F1EEE5] text-[#162321] border border-[#D4CFC0] text-sm font-medium flex items-center justify-between transition cursor-pointer"
             >
-              Ingresar como Patrocinador B2B
-              <ArrowRight className="w-4 h-4" />
+              <span>Entrar como AgroExportadora Ica S.A.</span>
+              <ArrowUpRight className="w-4 h-4 text-[#0B4F55]" />
             </button>
           </div>
-        </div>
-
-        <div className="flex items-start gap-2.5 text-xs text-[#526661] bg-white/80 border border-[#E2E8E4] rounded-xl p-4">
-          <ShieldCheck className="w-4 h-4 text-[#10B981] shrink-0 mt-0.5" />
-          <p>
-            <strong className="text-[#0F1F1C]">
-              Privacidad Off-Chain + Transparencia On-Chain:
-            </strong>{" "}
-            Los datos personales, acuerdos comerciales y reportes internos se
-            aíslan por sesión en el servidor. En Stellar Testnet solo se
-            registran direcciones públicas, códigos de parcela, litros
-            verificados y la huella criptográfica SHA-256 de cada hito.
-          </p>
-        </div>
+        </section>
       </main>
 
-      <footer className="max-w-5xl w-full mx-auto px-6 pb-6 text-xs text-[#526661]">
-        Waru · Stellar Codember Perú 2026 · Modo Demo Testnet habilitado para
-        evaluación
+      {/* Pie sobrio de privacidad */}
+      <footer className="max-w-6xl w-full mx-auto px-6 sm:px-10 py-6 border-t border-[#E3DFD3] flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-[#5B6B68]">
+        <span>
+          Datos personales y contratos aislados off-chain · Trazabilidad pública
+          en Stellar Testnet.
+        </span>
+        <span className="font-mono">Stellar Codember Perú 2026</span>
       </footer>
     </div>
   );
