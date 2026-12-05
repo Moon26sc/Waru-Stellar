@@ -8,7 +8,7 @@ Inspirada en los sistemas hidráulicos ancestrales Waru Waru, Waru conecta lectu
 
 - **Aplicación web:** https://waru-stellar.vercel.app
 - **API Oráculo:** https://waru-backend.onrender.com
-- **Video demo (3 min):** [Agregar enlace]
+- **Video demo (2 min):** https://youtu.be/FisrxYQB_Mg?si=6eNHUWFC_8EQPncP
 - **Explorador del contrato:** https://stellar.expert/explorer/testnet/contract/CBUISZFACCGUNSN4GOJ42OE6TUDVURWSXJT4AY7GZGBO5D35SBET3XRP
 - **Red:** Stellar Testnet
 - **Contract ID (WaruVault):** `CBUISZFACCGUNSN4GOJ42OE6TUDVURWSXJT4AY7GZGBO5D35SBET3XRP`
