@@ -135,7 +135,13 @@ export default function App() {
     : null;
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#FAF9F5]">
+    <div className="min-h-screen flex flex-col bg-waru-canvas text-waru-ink relative overflow-x-hidden">
+      {/* Textura topográfica Waru Waru desvanecida en la parte superior */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-0 top-14 h-48 bg-waru-channels [mask-image:linear-gradient(to_bottom,black_15%,transparent)]"
+      />
+
       <Navbar
         session={session}
         onLogout={handleLogout}
@@ -145,16 +151,16 @@ export default function App() {
       />
 
       <main
-        className={`flex-1 w-full mx-auto px-4 sm:px-6 py-8 space-y-6 ${
+        className={`relative z-10 flex-1 w-full mx-auto px-4 sm:px-6 py-8 space-y-6 ${
           isFarmer ? "max-w-xl" : "max-w-6xl"
         }`}
       >
         {bannerError && (
-          <div className="p-3 rounded-md bg-[#FDF4F0] border border-[#B85D3B]/30 text-xs text-[#B85D3B] flex items-center justify-between gap-3">
+          <div className="p-3.5 rounded-lg bg-waru-clay-soft border border-waru-clay/30 text-xs text-waru-clay flex items-center justify-between gap-3">
             <span>{bannerError}</span>
             <button
               onClick={() => setBannerError(null)}
-              className="font-semibold underline cursor-pointer"
+              className="font-semibold underline hover:text-waru-ink transition cursor-pointer shrink-0"
             >
               Cerrar
             </button>

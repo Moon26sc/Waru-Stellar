@@ -1,11 +1,39 @@
 @import "tailwindcss";
 
+@theme {
+  --color-waru-canvas: #FAF8F3;
+  --color-waru-surface: #FFFFFF;
+  --color-waru-sand: #F3EFE6;
+  --color-waru-border: #E5DEC9;
+  --color-waru-ink: #132A27;
+  --color-waru-muted: #536B67;
+
+  --color-waru-canal: #0B6E75;
+  --color-waru-canal-deep: #074F55;
+  --color-waru-canal-bright: #14919B;
+  --color-waru-canal-soft: #E6F4F4;
+
+  --color-waru-vid: #16804E;
+  --color-waru-vid-soft: #E7F6EE;
+
+  --color-waru-sol: #C67D14;
+  --color-waru-sol-soft: #FDF3DF;
+
+  --color-waru-clay: #B84A27;
+  --color-waru-clay-soft: #FBECE6;
+}
+
 @layer base {
   body {
     font-family: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
-    background-color: #FAF9F5;
-    color: #162321;
+    background-color: var(--color-waru-canvas);
+    color: var(--color-waru-ink);
     -webkit-font-smoothing: antialiased;
+  }
+
+  ::selection {
+    background-color: #CBECEE;
+    color: #074F55;
   }
 
   .font-mono {
@@ -16,4 +44,30 @@
   .tabular-nums {
     font-variant-numeric: tabular-nums;
   }
+}
+
+.bg-waru-channels {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='56' viewBox='0 0 96 56' fill='none'%3E%3Cpath d='M0 10h28a6 6 0 0 1 0 12H0M96 10H68a6 6 0 0 0 0 12h28M20 38h56a6 6 0 0 1 0 12H20a6 6 0 0 1 0-12Z' stroke='%230B6E75' stroke-opacity='0.085' stroke-width='1.2'/%3E%3Cpath d='M42 16h12M0 44h6M90 44h6' stroke='%2316804E' stroke-opacity='0.14' stroke-width='1.35' stroke-linecap='round'/%3E%3C/svg%3E");
+  background-size: 96px 56px;
+}
+
+.bg-waru-channels-dark {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='56' viewBox='0 0 96 56' fill='none'%3E%3Cpath d='M0 10h28a6 6 0 0 1 0 12H0M96 10H68a6 6 0 0 0 0 12h28M20 38h56a6 6 0 0 1 0 12H20a6 6 0 0 1 0-12Z' stroke='%23FFFFFF' stroke-opacity='0.09' stroke-width='1.2'/%3E%3Cpath d='M42 16h12M0 44h6M90 44h6' stroke='%236EE7B7' stroke-opacity='0.22' stroke-width='1.35' stroke-linecap='round'/%3E%3C/svg%3E");
+  background-size: 96px 56px;
+}
+
+@keyframes waru-ripple {
+  0% {
+    box-shadow: 0 0 0 0 rgba(22, 128, 78, 0.45);
+  }
+  70% {
+    box-shadow: 0 0 0 7px rgba(22, 128, 78, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(22, 128, 78, 0);
+  }
+}
+
+.waru-live-dot {
+  animation: waru-ripple 2.4s cubic-bezier(0.22, 1, 0.36, 1) infinite;
 }
